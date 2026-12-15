@@ -7,7 +7,7 @@ import org.apache.kafka.common.serialization.StringDeserializer
 import org.apache.kafka.streams.errors.StreamsUncaughtExceptionHandler.StreamThreadExceptionResponse
 import org.apache.kafka.streams.{KafkaStreams, StreamsConfig}
 import org.slf4j.LoggerFactory
-import velib.modele.Topics
+import velib.modele.{CreationTopics, Topics}
 
 import java.time.Duration
 import java.util.Properties
@@ -21,7 +21,7 @@ object Flux {
 
   def main(args: Array[String]): Unit = {
     val serveurs = sys.env.getOrElse("KAFKA_SERVEURS", "localhost:29092")
-    Using.resource(Admin.create(proprietes("bootstrap.servers" -> serveurs)))(Topics.creer)
+    Using.resource(Admin.create(proprietes("bootstrap.servers" -> serveurs)))(CreationTopics.creer)
     attendreLesFiches(serveurs)
 
     val topologie = Topologie.construire()

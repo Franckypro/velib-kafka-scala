@@ -48,6 +48,11 @@ services:
     depends_on: { kafka: { condition: service_healthy } }
     restart: on-failure
     mem_limit: 768m
+    healthcheck:
+      test: curl -sf localhost:8090/sante
+      interval: 5s
+      timeout: 5s
+      retries: 60
 
 volumes:
   kafka:

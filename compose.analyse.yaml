@@ -1,0 +1,73 @@
+# Ajoute l'analyse au projet : Spark calcule les tendances, Elasticsearch garde les résultats, Kibana les montre.
+# À utiliser avec compose.yaml. Il faut environ 6 Go de mémoire pour Docker.
+services:
+  tendances:
+    build: { context: ., target: tendances }
+    environment:
+      KAFKA_SERVEURS: kafka:9092
+      DOSSIER_REPRISE: /reprise/tendances
+      MESSAGES_PAR_LOT: ${MESSAGES_PAR_LOT:-10000}
+      PAUSE_SECONDES: ${PAUSE_SECONDES:-10}
+    ports: ["4040:4040"]
+    volumes: ["reprise:/reprise"]
+    # Le traitement Kafka Streams attend lui-même les fiches : quand il répond, Spark peut les lire.
+    depends_on: { flux: { condition: service_healthy } }
+    restart: on-failure
+    mem_limit: 1500m
+
+  elasticsearch:
+    image: elasticsearch:9.5.7
+    environment:
+      discovery.type: single-node
+      # Démonstration locale, sans donnée sensible : ni mot de passe ni chiffrement.
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports: ["9200:9200"]
+    volumes: ["elasticsearch:/usr/share/elasticsearch/data"]
+    mem_limit: 1200m
+    healthcheck:
+      test: curl -sf "localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s"
+      interval: 5s
+      timeout: 10s
+      retries: 40
+
+  # Les index doivent avoir les bons types avant le premier document.
+  modeles:
+    image: elasticsearch:9.5.7
+    entrypoint: [bash, /elastic/installer.sh, modeles]
+    volumes: ["./elastic:/elastic:ro"]
+    depends_on: { elasticsearch: { condition: service_healthy } }
+
+  logstash:
+    image: logstash:9.5.7
+    environment:
+      LS_JAVA_OPTS: -Xms400m -Xmx400m
+      XPACK_MONITORING_ENABLED: "false"
+    volumes: ["./elastic/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro"]
+    depends_on:
+      modeles: { condition: service_completed_successfully }
+      flux: { condition: service_healthy }
+    restart: on-failure
+    mem_limit: 1g
+
+  kibana:
+    image: kibana:9.5.7
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      TELEMETRY_OPTIN: "false"
+      TELEMETRY_ALLOWCHANGINGOPTINSTATUS: "false"
+      SECURITY_SHOWINSECURECLUSTERWARNING: "false"
+      I18N_LOCALE: fr-FR
+    ports: ["5601:5601"]
+    depends_on: { elasticsearch: { condition: service_healthy } }
+    mem_limit: 1500m
+
+  tableau:
+    image: elasticsearch:9.5.7
+    entrypoint: [bash, /elastic/installer.sh, tableau]
+    volumes: ["./elastic:/elastic:ro"]
+    depends_on: { kibana: { condition: service_started } }
+
+volumes:
+  reprise:
+  elasticsearch:

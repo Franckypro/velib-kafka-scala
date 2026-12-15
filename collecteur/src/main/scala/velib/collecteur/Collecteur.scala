@@ -4,7 +4,7 @@ import org.apache.kafka.clients.admin.Admin
 import org.apache.kafka.clients.producer.{KafkaProducer, ProducerConfig}
 import org.apache.kafka.common.serialization.StringSerializer
 import org.slf4j.LoggerFactory
-import velib.modele.Topics
+import velib.modele.CreationTopics
 
 import java.nio.file.Path
 import java.time.Duration
@@ -26,7 +26,9 @@ object Collecteur {
         )
     }
     Using
-      .resource(Admin.create(proprietes(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG -> serveurs)))(Topics.creer)
+      .resource(Admin.create(proprietes(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG -> serveurs)))(
+        CreationTopics.creer
+      )
     Using.resource(new KafkaProducer[String, String](reglages(serveurs)))(p =>
       collecter(source, new Publieur(p))
     )

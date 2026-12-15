@@ -13,9 +13,10 @@ ThisBuild / scalacOptions ++= Seq(
 // Dernière version où le module Scala de Kafka Streams n'est pas déprécié (il l'est à partir de la 4.3).
 val kafka = "4.2.2"
 val circe = "0.14.17"
+val spark = "4.2.1"
 val logback = "1.6.8"
 
-val commun = Seq(
+val tests = Seq(
   libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test
 )
 
@@ -34,30 +35,60 @@ def executable(classe: String, nom: String) = Seq(
 )
 
 lazy val racine = (project in file("."))
-  .aggregate(modele, collecteur, flux)
+  .aggregate(noms, modele, collecteur, flux, tendances)
   .settings(publish / skip := true, assembly / skip := true)
 
-lazy val modele = project.settings(
-  commun,
-  assembly / skip := true,
-  libraryDependencies ++= Seq(
-    "org.apache.kafka" % "kafka-clients" % kafka,
-    "io.circe" %% "circe-generic" % circe,
-    "io.circe" %% "circe-parser" % circe
+// Noms des zones et des topics, partagés avec Spark. Aucune dépendance : celles de Spark ne se mélangent pas aux autres.
+lazy val noms = project.settings(assembly / skip := true)
+
+lazy val modele = project
+  .dependsOn(noms)
+  .settings(
+    tests,
+    assembly / skip := true,
+    libraryDependencies ++= Seq(
+      "org.apache.kafka" % "kafka-clients" % kafka,
+      "io.circe" %% "circe-generic" % circe,
+      "io.circe" %% "circe-parser" % circe
+    )
   )
-)
 
 lazy val collecteur = project
   .dependsOn(modele)
-  .settings(commun, executable("velib.collecteur.Collecteur", "collecteur.jar"))
+  .settings(tests, executable("velib.collecteur.Collecteur", "collecteur.jar"))
 
 lazy val flux = project
   .dependsOn(modele)
   .settings(
-    commun,
+    tests,
     executable("velib.flux.Flux", "flux.jar"),
     libraryDependencies ++= Seq(
       "org.apache.kafka" %% "kafka-streams-scala" % kafka,
       "org.apache.kafka" % "kafka-streams-test-utils" % kafka % Test
     )
+  )
+
+// Spark est fourni par son image Docker : seul le connecteur Kafka entre dans le jar.
+lazy val tendances = project
+  .dependsOn(noms)
+  .settings(
+    tests,
+    executable("velib.tendances.Tendances", "tendances.jar"),
+    libraryDependencies := libraryDependencies.value.filterNot(_.organization == "ch.qos.logback"),
+    libraryDependencies ++= Seq(
+      "org.apache.spark" %% "spark-sql" % spark % Provided,
+      ("org.apache.spark" %% "spark-sql-kafka-0-10" % spark).excludeAll(ExclusionRule("org.apache.hadoop"))
+    ),
+    assembly / assemblyOption ~= { _.withIncludeScala(false) },
+    Test / fork := true,
+    Test / javaOptions ++= Seq(
+      "java.lang",
+      "java.lang.invoke",
+      "java.net",
+      "java.nio",
+      "java.util",
+      "sun.nio.ch",
+      "java.util.concurrent",
+      "sun.util.calendar"
+    ).flatMap(p => Seq("--add-opens", s"java.base/$p=ALL-UNNAMED"))
   )

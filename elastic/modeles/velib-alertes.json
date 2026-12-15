@@ -1,0 +1,19 @@
+{
+  "index_patterns": ["velib-alertes"],
+  "template": {
+    "settings": { "number_of_replicas": 0 },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "stationId": { "type": "keyword" },
+        "nom": { "type": "keyword" },
+        "zone": { "type": "keyword" },
+        "de": { "type": "keyword" },
+        "vers": { "type": "keyword" },
+        "dureeSecondes": { "type": "long" },
+        "dureeMinimale": { "type": "boolean" }
+      }
+    }
+  }
+}

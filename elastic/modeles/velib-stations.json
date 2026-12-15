@@ -1,0 +1,23 @@
+{
+  "index_patterns": ["velib-stations"],
+  "template": {
+    "settings": { "number_of_replicas": 0 },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "stationId": { "type": "keyword" },
+        "nom": { "type": "keyword" },
+        "zone": { "type": "keyword" },
+        "position": { "type": "geo_point" },
+        "mecaniques": { "type": "integer" },
+        "electriques": { "type": "integer" },
+        "velos": { "type": "integer" },
+        "places": { "type": "integer" },
+        "etat": { "type": "keyword" },
+        "departs": { "type": "integer" },
+        "arrivees": { "type": "integer" }
+      }
+    }
+  }
+}

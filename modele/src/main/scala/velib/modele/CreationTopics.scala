@@ -6,14 +6,8 @@ import org.apache.kafka.common.errors.TopicExistsException
 import java.util.concurrent.ExecutionException
 import scala.jdk.CollectionConverters._
 
-object Topics {
-  val Fiches = "velib.stations.fiches"
-  val Releves = "velib.stations.releves"
-  val Rejetes = "velib.releves.rejetes"
-  val Alertes = "velib.stations.alertes"
-  val Activite = "velib.zones.activite"
-
-  val Partitions = 3
+object CreationTopics {
+  import Topics._
 
   // Les messages portent l'heure de lecture. Avec une rétention en temps, rejouer un enregistrement ancien
   // ferait supprimer les messages dès leur arrivée : la rétention est donc limitée en taille.
@@ -25,8 +19,10 @@ object Topics {
       Fiches -> compacte,
       Releves -> parTaille,
       Rejetes -> parTaille,
+      Observations -> parTaille,
       Alertes -> parTaille,
-      Activite -> compacte
+      Activite -> compacte,
+      Tendances -> compacte
     )
 
   /** Crée les topics absents. Le collecteur et le traitement l'appellent tous les deux, dans n'importe quel

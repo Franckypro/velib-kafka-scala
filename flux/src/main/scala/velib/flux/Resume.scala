@@ -1,7 +1,7 @@
 package velib.flux
 
-import io.circe.Encoder
-import io.circe.generic.semiauto.deriveEncoder
+import io.circe.{Codec, Encoder}
+import io.circe.generic.semiauto.{deriveCodec, deriveEncoder}
 import velib.modele.Etat
 
 /** Les chiffres d'ensemble, calculés à partir des magasins d'état. */
@@ -77,4 +77,50 @@ object PointCarte {
     depuis = s.depuis,
     debutConnu = s.debutConnu
   )
+}
+
+final case class Position(lat: Double, lon: Double)
+
+object Position {
+  implicit val codec: Codec[Position] = deriveCodec
+}
+
+/** Une observation complète, lisible sans connaître les autres topics : c'est ce que lisent Spark et
+  * Elasticsearch.
+  */
+final case class ObservationPubliee(
+    stationId: String,
+    nom: String,
+    zone: String,
+    position: Position,
+    mecaniques: Int,
+    electriques: Int,
+    velos: Int,
+    places: Int,
+    etat: String,
+    departs: Long,
+    arrivees: Long,
+    a: Long
+)
+
+object ObservationPubliee {
+  implicit val codec: Codec[ObservationPubliee] = deriveCodec
+
+  def de(o: Observation): ObservationPubliee = {
+    val s = o.station
+    ObservationPubliee(
+      stationId = s.fiche.id,
+      nom = s.fiche.nom,
+      zone = s.fiche.zone,
+      position = Position(s.fiche.lat, s.fiche.lon),
+      mecaniques = s.releve.mecaniques,
+      electriques = s.releve.electriques,
+      velos = s.releve.velos,
+      places = s.releve.places,
+      etat = if (Resume.muette(s)) "muette" else s.etat.nom,
+      departs = o.mouvements.departs,
+      arrivees = o.mouvements.arrivees,
+      a = s.releve.luA
+    )
+  }
 }

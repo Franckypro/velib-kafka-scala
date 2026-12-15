@@ -1,0 +1,22 @@
+{
+  "index_patterns": ["velib-tendances"],
+  "template": {
+    "settings": { "number_of_replicas": 0 },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "zone": { "type": "keyword" },
+        "debut": { "type": "date" },
+        "fin": { "type": "date" },
+        "departs": { "type": "integer" },
+        "arrivees": { "type": "integer" },
+        "solde": { "type": "integer" },
+        "stationsActives": { "type": "integer" },
+        "capacite": { "type": "integer" },
+        "rythme": { "type": "float" },
+        "tendance": { "type": "keyword" }
+      }
+    }
+  }
+}

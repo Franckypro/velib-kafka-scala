@@ -51,7 +51,7 @@ object Mouvements {
 }
 
 /** Ce qu'un relevé apprend de nouveau. */
-final case class Observation(zone: String, mouvements: Mouvements, transition: Option[Transition])
+final case class Observation(station: StationSuivie, mouvements: Mouvements, transition: Option[Transition])
 
 object Suivi {
 
@@ -67,7 +67,7 @@ object Suivi {
     precedent match {
       case None =>
         val debut = StationSuivie(fiche, r, etat, r.luA, debutConnu = false, releves = 1, transitions = 0)
-        Some(debut -> Observation(fiche.zone, Mouvements.Aucun, None))
+        Some(debut -> Observation(debut, Mouvements.Aucun, None))
 
       case Some(p) if r.luA <= p.releve.luA => None
 
@@ -75,7 +75,7 @@ object Suivi {
         val ecart = (r.velos - p.releve.velos).toLong
         val mouvements = Mouvements(departs = math.max(0L, -ecart), arrivees = math.max(0L, ecart))
         val suivie = p.copy(fiche = fiche, releve = r, releves = p.releves + 1)
-        if (etat == p.etat) Some(suivie -> Observation(fiche.zone, mouvements, None))
+        if (etat == p.etat) Some(suivie -> Observation(suivie, mouvements, None))
         else {
           val transition =
             Transition(
@@ -90,7 +90,7 @@ object Suivi {
             )
           val changee =
             suivie.copy(etat = etat, depuis = r.luA, debutConnu = true, transitions = p.transitions + 1)
-          Some(changee -> Observation(fiche.zone, mouvements, Some(transition)))
+          Some(changee -> Observation(changee, mouvements, Some(transition)))
         }
     }
   }

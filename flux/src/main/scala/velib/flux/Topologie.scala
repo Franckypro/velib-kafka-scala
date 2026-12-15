@@ -41,6 +41,7 @@ object Topologie {
   implicit val transitionSerde: Serde[Transition] = JsonSerde[Transition]
   implicit val mouvementsSerde: Serde[Mouvements] = JsonSerde[Mouvements]
   implicit val activiteSerde: Serde[ActiviteZone] = JsonSerde[ActiviteZone]
+  implicit val observationSerde: Serde[ObservationPubliee] = JsonSerde[ObservationPubliee]
 
   def construire(): Topology = {
     val flux = new StreamsBuilder()
@@ -64,11 +65,12 @@ object Topologie {
       .flatMapValues(_.toOption.toList)
       .processValues(() => new SuiviStations, StoreSuivi)
 
+    observations.mapValues(o => ObservationPubliee.de(o)).to(Topics.Observations)
     observations.flatMapValues(_.transition.toList).to(Topics.Alertes)
 
     observations
       .filterNot((_, o) => o.mouvements.nuls)
-      .map((_, o) => (o.zone, o.mouvements))
+      .map((_, o) => (o.station.fiche.zone, o.mouvements))
       .groupByKey
       .windowedBy(TimeWindows.ofSizeAndGrace(Fenetre, Retard))
       .reduce(_ + _)(Materialized.as(StoreActivite))

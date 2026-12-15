@@ -22,6 +22,15 @@ jobs:
             ~/.sbt
           key: sbt-${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties') }}
       - name: Mise en forme et tests unitaires
-        run: sbt scalafmtCheckAll test
+        run: sbt scalafmtCheckAll scalafmtSbtCheck test
       - name: Rejeu complet dans un vrai Kafka, avec arrêt brutal
         run: ./scripts/verifier.sh
+
+  analyse:
+    name: verifier l'analyse (Spark et Elastic)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rejeu complet jusqu'à Elasticsearch, avec Spark et Logstash tués net
+        run: ./scripts/verifier_analyse.sh

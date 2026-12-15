@@ -61,6 +61,7 @@ class TopologieSpec extends AnyFunSuite with Matchers {
     def alertes(): List[Transition] = sortie(Topics.Alertes, transitionSerde).map(_._2)
     def rejets(): List[Rejet] = sortie(Topics.Rejetes, rejetSerde).map(_._2)
     def activite(): Map[String, ActiviteZone] = sortie(Topics.Activite, activiteSerde).toMap
+    def observations(): List[ObservationPubliee] = sortie(Topics.Observations, observationSerde).map(_._2)
     def suivie(id: String): StationSuivie = driver.getKeyValueStore[String, StationSuivie](StoreSuivi).get(id)
   }
 
@@ -101,6 +102,10 @@ class TopologieSpec extends AnyFunSuite with Matchers {
 
       b.suivie("1").releves shouldBe 2L
       b.suivie("1").releve.velos shouldBe 5
+      b.observations().map(o => (o.zone, o.velos, o.departs, o.arrivees, o.a)) shouldBe List(
+        ("Paris 16e", 8, 0L, 0L, T0),
+        ("Paris 16e", 5, 3L, 0L, T0 + 60)
+      )
       b.activite().values.toList shouldBe List(ActiviteZone("Paris 16e", T0, departs = 3, arrivees = 0))
     }
   }

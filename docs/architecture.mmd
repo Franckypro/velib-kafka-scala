@@ -1,15 +1,18 @@
 flowchart TD
-  api["API Vélib'"] --> collecteur["Collecteur Scala"]
-  collecteur -->|"transaction"| fiches[("velib.stations.fiches")]
-  collecteur -->|"transaction"| releves[("velib.stations.releves")]
-  subgraph streams ["Kafka Streams en Scala"]
-    valider["Valider"] --> joindre["Joindre la fiche"] --> suivre["Suivre l'état"] --> compter["Compter par zone"]
-  end
-  releves --> valider
-  fiches -->|"GlobalKTable"| joindre
-  valider --> rejetes[("velib.releves.rejetes")]
-  joindre --> rejetes
-  suivre --> alertes[("velib.stations.alertes")]
-  compter --> activite[("velib.zones.activite")]
-  suivre -.->|"magasins d'état"| tableau["API et tableau de bord"]
-  compter -.-> tableau
+  api["API Vélib'"] --> collecteur["Collecteur (Scala)"]
+  collecteur --> fiches[("stations.fiches")]
+  collecteur --> releves[("stations.releves")]
+  fiches --> streams
+  releves --> streams["Kafka Streams (Scala)<br/>valide, joint, suit l'état"]
+  streams --> rejetes[("releves.rejetes")]
+  streams --> activite[("zones.activite")]
+  streams --> alertes[("stations.alertes")]
+  streams --> observations[("stations.observations")]
+  streams -.->|"magasins d'état"| tableau["Tableau de bord"]
+  observations --> spark["Spark Structured Streaming (Scala)<br/>tendances par quartier"]
+  fiches --> spark
+  spark --> tendances[("zones.tendances")]
+  observations --> logstash["Logstash"]
+  alertes --> logstash
+  tendances --> logstash
+  logstash --> elastic["Elasticsearch"] --> kibana["Kibana"]
