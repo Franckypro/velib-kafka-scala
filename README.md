@@ -32,23 +32,9 @@ docker compose -f compose.yaml -f compose.rejeu.yaml up --build
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  api[API Vélib'] --> collecteur[Collecteur Scala]
-  collecteur -->|transaction| fiches[(velib.stations.fiches<br/>compacté)]
-  collecteur -->|transaction| releves[(velib.stations.releves)]
-  subgraph streams [Kafka Streams en Scala]
-    valider[Valider] --> joindre[Joindre la fiche] --> suivre[Suivre l'état] --> compter[Compter par zone<br/>et quart d'heure]
-  end
-  releves --> valider
-  fiches -->|GlobalKTable| joindre
-  valider --> rejetes[(velib.releves.rejetes)]
-  joindre --> rejetes
-  suivre --> alertes[(velib.stations.alertes)]
-  compter --> activite[(velib.zones.activite)]
-  suivre -.->|lecture des magasins d'état| tableau[API et tableau de bord]
-  compter -.-> tableau
-```
+<img src="docs/architecture.png" width="600" alt="Le collecteur publie les fiches et les relevés dans Kafka. Kafka Streams valide, joint la fiche, suit l'état puis compte par zone. Il écrit les alertes, l'activité et les rejets dans trois topics, et le tableau de bord lit ses magasins d'état.">
+
+Source du schéma : [`architecture.mmd`](docs/architecture.mmd).
 
 | Module | Rôle |
 |---|---|
