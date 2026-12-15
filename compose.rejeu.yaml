@@ -1,0 +1,8 @@
+# Remplace l'API Vélib' par les relevés enregistrés : mêmes données à chaque lancement, sans réseau.
+name: velib-rejeu
+
+services:
+  collecteur:
+    environment:
+      REJEU_DOSSIER: /enregistrements
+    volumes: ["./enregistrements:/enregistrements:ro"]

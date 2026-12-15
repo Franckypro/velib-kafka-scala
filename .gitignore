@@ -1,0 +1,9 @@
+target/
+project/project/
+project/target/
+.bsp/
+.idea/
+.metals/
+.bloop/
+*.log
+enregistrements/tmp.json

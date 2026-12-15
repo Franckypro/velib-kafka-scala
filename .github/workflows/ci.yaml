@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push: { branches: [main] }
+  pull_request:
+
+permissions: { contents: read }
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: sbt/setup-sbt@v1
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/coursier
+            ~/.sbt
+          key: sbt-${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties') }}
+      - name: Mise en forme et tests unitaires
+        run: sbt scalafmtCheckAll test
+      - name: Rejeu complet dans un vrai Kafka, avec arrêt brutal
+        run: ./scripts/verifier.sh

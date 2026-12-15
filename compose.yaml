@@ -1,0 +1,54 @@
+name: velib
+
+services:
+  kafka:
+    image: apache/kafka:4.3.2
+    ports: ["29092:29092"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLE
+      KAFKA_LISTENERS: INTERNE://:9092,CONTROLE://:9093,HOTE://:29092
+      KAFKA_ADVERTISED_LISTENERS: INTERNE://kafka:9092,HOTE://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNE:PLAINTEXT,CONTROLE:PLAINTEXT,HOTE:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNE
+      # Un seul broker : les topics internes, dont celui des transactions, ne peuvent avoir qu'une copie.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes: ["kafka:/var/lib/kafka/data"]
+    mem_limit: 1g
+    healthcheck:
+      test: /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  collecteur:
+    build: { context: ., target: collecteur }
+    environment:
+      KAFKA_SERVEURS: kafka:9092
+      INTERVALLE_SECONDES: 60
+    depends_on: { kafka: { condition: service_healthy } }
+    restart: on-failure
+    mem_limit: 384m
+
+  flux:
+    build: { context: ., target: flux }
+    ports: ["8090:8090"]
+    environment:
+      KAFKA_SERVEURS: kafka:9092
+      DOSSIER_ETAT: /etat
+    volumes: ["etat:/etat"]
+    depends_on: { kafka: { condition: service_healthy } }
+    restart: on-failure
+    mem_limit: 768m
+
+volumes:
+  kafka:
+  etat:

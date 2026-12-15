@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vélib' en temps réel</title>
+<style>
+  :root {
+    --nuit: #11161d; --panneau: #181f29; --trait: #2a3442; --texte: #e9edf2; --doux: #93a1b3;
+    --vide: #ff7a5c; --normale: #8fd3b6; --pleine: #6aa8ff; --hors: #56637a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--nuit); color: var(--texte); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1400px; margin: 0 auto; padding: 28px 24px 40px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 24px; }
+  h1 { font-size: 26px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
+  .doux { color: var(--doux); }
+  .chiffres { display: flex; flex-wrap: wrap; gap: 14px 40px; margin: 22px 0; padding: 18px 0; border-block: 1px solid var(--trait); }
+  .chiffres strong { display: block; font-size: 28px; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .chiffres i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  .grille { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 24px; }
+  .carte { position: relative; background: var(--panneau); border-radius: 10px; aspect-ratio: 1.35; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #bulle { position: absolute; pointer-events: none; background: #05080c; border: 1px solid var(--trait); border-radius: 6px; padding: 6px 10px; font-size: 13px; display: none; max-width: 240px; }
+  section + section { margin-top: 28px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+  td, th { padding: 5px 0; text-align: right; border-bottom: 1px solid var(--trait); font-weight: 400; }
+  td + td { white-space: nowrap; }
+  td:first-child, th:first-child { text-align: left; padding-right: 10px; }
+  th { color: var(--doux); font-size: 13px; }
+  .barre { display: inline-block; height: 8px; border-radius: 2px; vertical-align: middle; margin-right: 8px; }
+  footer { margin-top: 28px; font-size: 13px; }
+  @media (max-width: 900px) { .grille { grid-template-columns: minmax(0, 1fr); } main { padding: 20px 16px; } .chiffres strong { font-size: 23px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Vélib' en temps réel</h1>
+    <span class="doux" id="heure" role="status">Connexion au flux…</span>
+  </header>
+  <div class="chiffres" id="chiffres"></div>
+  <div class="grille">
+    <div class="carte">
+      <canvas id="carte" role="img" aria-label="Carte des stations, colorées selon leur état"></canvas>
+      <div id="bulle"></div>
+    </div>
+    <div>
+      <section>
+        <h2>Zones les plus actives</h2>
+        <table><thead><tr><th>Zone</th><th>Départs</th><th>Arrivées</th></tr></thead><tbody id="zones"></tbody></table>
+      </section>
+      <section>
+        <h2>Vides depuis le plus longtemps</h2>
+        <table><thead><tr><th>Station</th><th>Durée</th></tr></thead><tbody id="vides"></tbody></table>
+      </section>
+    </div>
+  </div>
+  <footer class="doux" id="pied"></footer>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const nombre = n => n.toLocaleString("fr-FR");
+  const style = getComputedStyle(document.documentElement);
+  const couleur = { "vide": "--vide", "normale": "--normale", "pleine": "--pleine", "hors service": "--hors", "muette": "--hors" };
+  for (const e in couleur) couleur[e] = style.getPropertyValue(couleur[e]).trim();
+  let stations = [], points = [];
+
+  const duree = s => s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}` : `${Math.floor(s / 86400)} j`;
+  const ligne = cellules => {
+    const tr = document.createElement("tr");
+    for (const c of cellules) { const td = document.createElement("td"); td.append(...[c].flat()); tr.append(td); }
+    return tr;
+  };
+
+  function dessiner() {
+    const c = $("carte"), r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
+    c.width = r.width * d; c.height = r.height * d;
+    const g = c.getContext("2d"); g.scale(d, d);
+    if (!stations.length) return;
+    // Un degré de longitude est plus court qu'un degré de latitude : on corrige à la latitude de Paris.
+    const k = Math.cos(48.86 * Math.PI / 180), xs = stations.map(s => s.lon * k), ys = stations.map(s => s.lat);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const e = Math.min((r.width - 48) / (x1 - x0), (r.height - 48) / (y1 - y0));
+    const ordre = ["hors service", "muette", "normale", "pleine", "vide"];
+    points = [...stations].sort((a, b) => ordre.indexOf(a.etat) - ordre.indexOf(b.etat)).map(s => ({
+      s, x: r.width / 2 + (s.lon * k - (x0 + x1) / 2) * e, y: r.height / 2 - (s.lat - (y0 + y1) / 2) * e }));
+    for (const { s, x, y } of points) {
+      const velos = s.mecaniques + s.electriques, taux = velos / Math.max(1, velos + s.places);
+      g.globalAlpha = s.etat === "normale" ? .3 + .7 * taux : s.etat === "vide" || s.etat === "pleine" ? 1 : .6;
+      g.fillStyle = couleur[s.etat];
+      g.beginPath(); g.arc(x, y, s.etat === "normale" ? 2 + 3 * taux : 4, 0, 7); g.fill();
+    }
+  }
+
+  $("carte").addEventListener("pointermove", ev => {
+    const r = ev.currentTarget.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, b = $("bulle");
+    const p = points.reduce((m, p) => { const d = Math.hypot(p.x - x, p.y - y); return d < m.d ? { d, p } : m; }, { d: 10 }).p;
+    b.style.display = p ? "block" : "none";
+    if (!p) return;
+    b.textContent = `${p.s.nom} (${p.s.zone}) : ${p.s.mecaniques} mécaniques, ${p.s.electriques} électriques, ${p.s.places} places. État : ${p.s.etat}.`;
+    b.style.left = Math.min(x + 12, r.width - 250) + "px"; b.style.top = (y > r.height - 110 ? y - 90 : y + 12) + "px";
+  });
+  $("carte").addEventListener("pointerleave", () => $("bulle").style.display = "none");
+  addEventListener("resize", dessiner);
+
+  function afficher(resume, zones) {
+    $("heure").textContent = "Dernier relevé : " + new Date(resume.dernierReleve * 1000).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "long", timeStyle: "medium" });
+    const chiffres = [
+      [nombre(resume.stations), "stations suivies"],
+      [nombre(resume.velosMecaniques + resume.velosElectriques), `vélos, dont ${nombre(resume.velosElectriques)} électriques`],
+      [nombre(resume.parEtat["vide"]), "stations vides", "vide"],
+      [nombre(resume.parEtat["pleine"]), "stations pleines", "pleine"],
+      [nombre(resume.parEtat["hors service"] + resume.muettes), "fermées ou muettes", "muette"],
+      [nombre(resume.transitions), "changements d'état détectés"]];
+    $("chiffres").replaceChildren(...chiffres.map(([n, texte, etat]) => {
+      const div = document.createElement("div"), fort = document.createElement("strong"), legende = document.createElement("span");
+      fort.textContent = n; legende.className = "doux"; legende.textContent = texte;
+      if (etat) { const i = document.createElement("i"); i.style.background = couleur[etat]; legende.prepend(i); }
+      div.append(fort, legende); return div;
+    }));
+
+    const parZone = new Map();
+    for (const z of zones) { const t = parZone.get(z.zone) ?? { d: 0, a: 0 }; t.d += z.departs; t.a += z.arrivees; parZone.set(z.zone, t); }
+    const tete = [...parZone].sort((a, b) => b[1].d + b[1].a - a[1].d - a[1].a).slice(0, 8);
+    const max = Math.max(1, ...tete.flatMap(([, t]) => [t.d, t.a]));
+    const barre = (n, c) => { const i = document.createElement("span"); i.className = "barre"; i.style.cssText += `width:${60 * n / max}px;background:${couleur[c]}`; return [i, nombre(n)]; };
+    $("zones").replaceChildren(...tete.map(([zone, t]) => ligne([zone, barre(t.d, "vide"), barre(t.a, "pleine")])));
+
+    const vides = stations.filter(s => s.etat === "vide").sort((a, b) => a.depuis - b.depuis).slice(0, 8);
+    $("vides").replaceChildren(...vides.map(s => ligne([s.nom, (s.debutConnu ? "" : "au moins ") + duree(Math.max(60, resume.dernierReleve - s.depuis))])));
+
+    const rejets = Object.values(resume.rejets).reduce((a, b) => a + b, 0);
+    $("pied").textContent = `${nombre(resume.relevesTraites)} relevés traités, ${nombre(rejets)} rejetés. Données : Vélib' Métropole, Licence Ouverte.`;
+    dessiner();
+  }
+
+  async function actualiser() {
+    try {
+      const lire = async u => { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r.json(); };
+      const [resume, s, zones] = await Promise.all(["/api/resume", "/api/stations", "/api/zones"].map(lire));
+      stations = s; afficher(resume, zones);
+    } catch { $("heure").textContent = "Le flux démarre ou ne répond plus. Nouvel essai dans 5 secondes."; }
+    setTimeout(actualiser, 5000);
+  }
+  actualiser();
+</script>
+</body>
+</html>
